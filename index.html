@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kum Homi Centre · Sales Log</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">KH</div>
+      <div>
+        <div class="brand-name">Kum Homi Centre</div>
+        <div class="brand-sub">Sales Log</div>
+      </div>
+    </div>
+    <nav id="tabs" class="tabs hidden">
+      <button data-view="log" class="tab">Log a sale</button>
+      <button data-view="day" class="tab">Day sheet</button>
+      <button data-view="dash" class="tab admin-only">Dashboard</button>
+      <button data-view="audit" class="tab admin-only">Activity</button>
+    </nav>
+    <div id="who" class="who hidden">
+      <span id="who-name"></span>
+      <button id="logout" class="btn ghost small">Sign out</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="screen-loading" class="screen center"><div class="spinner"></div></section>
+
+    <!-- Sign in -->
+    <section id="screen-login" class="screen center hidden">
+      <form id="login-form" class="card auth">
+        <h1>Sign in</h1>
+        <p class="muted">Use the Employee ID and password from your staff account.</p>
+        <label>Employee ID<input id="login-eid" autocomplete="username" required placeholder="e.g. KH-BAG-0012"></label>
+        <label>Password<input id="login-pw" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary block" type="submit">Sign in</button>
+        <p id="login-err" class="err"></p>
+      </form>
+    </section>
+
+    <!-- 2-step: verify -->
+    <section id="screen-mfa" class="screen center hidden">
+      <form id="mfa-form" class="card auth">
+        <h1>Two-step verification</h1>
+        <div id="mfa-enroll" class="hidden">
+          <p class="muted">First time here: scan this with Google Authenticator or Microsoft Authenticator, then enter the 6-digit code.</p>
+          <div class="qr"><img id="mfa-qr" alt="Authenticator QR code"></div>
+          <p class="small muted">Can't scan? Enter this key: <code id="mfa-secret"></code></p>
+        </div>
+        <p id="mfa-prompt" class="muted">Enter the 6-digit code from your authenticator app.</p>
+        <label>Code<input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+        <button class="btn primary block" type="submit">Verify</button>
+        <p id="mfa-err" class="err"></p>
+        <button type="button" class="btn ghost block js-logout">Use a different account</button>
+      </form>
+    </section>
+
+    <!-- Change temp password -->
+    <section id="screen-pw" class="screen center hidden">
+      <form id="pw-form" class="card auth">
+        <h1>Set your own password</h1>
+        <p class="muted">You're using a temporary password. Choose a new one (at least 10 characters).</p>
+        <label>New password<input id="pw-1" type="password" minlength="10" autocomplete="new-password" required></label>
+        <label>Repeat it<input id="pw-2" type="password" minlength="10" autocomplete="new-password" required></label>
+        <button class="btn primary block" type="submit">Save password</button>
+        <p id="pw-err" class="err"></p>
+      </form>
+    </section>
+
+    <section id="screen-denied" class="screen center hidden">
+      <div class="card auth">
+        <h1>No access</h1>
+        <p class="muted">This account isn't an active staff account. Ask an admin to check it in the staff portal.</p>
+        <button class="btn primary block js-logout">Sign out</button>
+      </div>
+    </section>
+
+    <!-- LOG A SALE -->
+    <section id="view-log" class="view hidden">
+      <form id="sale-form" class="card">
+        <div class="card-head">
+          <h2 id="sale-title">Log a sale</h2>
+          <button type="button" id="sale-cancel-edit" class="btn ghost small hidden">Cancel edit</button>
+        </div>
+        <div class="grid g4">
+          <label>Date<input type="date" id="s-date" required></label>
+          <label>Branch<select id="s-branch" required></select></label>
+          <label>BIR OR #<input id="s-or" maxlength="40"></label>
+          <label>Kyte receipt #<input id="s-kyte" maxlength="40"></label>
+        </div>
+        <div class="grid g2">
+          <label>Customer name <span class="opt">optional</span><input id="s-customer" maxlength="80"></label>
+          <label>Remarks <span class="opt">optional</span><input id="s-remarks" maxlength="400"></label>
+        </div>
+
+        <h3>Items</h3>
+        <div id="items" class="rows"></div>
+        <button type="button" id="add-item" class="btn ghost small">+ Add item / freebie</button>
+
+        <h3>Payments</h3>
+        <p class="small muted">Split the sale across as many payment types as the customer used.</p>
+        <div id="payments" class="rows"></div>
+        <div class="pay-add" id="pay-add"></div>
+
+        <div class="totals">
+          <div><span>Total SRP</span><b id="t-gross">₱0</b></div>
+          <div><span>Total payments</span><b id="t-paid">₱0</b></div>
+          <div><span>Difference</span><b id="t-diff">₱0</b></div>
+        </div>
+        <p id="diff-note" class="small muted"></p>
+
+        <div class="actions">
+          <button class="btn primary" type="submit" id="sale-save">Save sale</button>
+          <span id="sale-msg" class="msg"></span>
+        </div>
+      </form>
+      <datalist id="product-list"></datalist>
+    </section>
+
+    <!-- DAY SHEET -->
+    <section id="view-day" class="view hidden">
+      <div class="card filters">
+        <label>Date<input type="date" id="d-date"></label>
+        <label>Branch<select id="d-branch"></select></label>
+        <button id="d-refresh" class="btn ghost">Refresh</button>
+      </div>
+
+      <div id="d-summary" class="stats"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>Sales</h2><span id="d-count" class="muted"></span></div>
+        <div id="d-sales" class="table-wrap"></div>
+      </div>
+
+      <div class="grid g2 cards">
+        <div class="card">
+          <h2>Cash on hand &amp; expenses</h2>
+          <form id="e-form" class="inline-form">
+            <select id="e-kind">
+              <option value="expense">Expense</option>
+              <option value="incentive">Incentive</option>
+              <option value="beginning_coh">Beginning cash on hand</option>
+            </select>
+            <input id="e-amount" type="number" min="0" step="0.01" placeholder="Amount" required>
+            <input id="e-remarks" maxlength="200" placeholder="Remarks">
+            <button class="btn primary small">Add</button>
+          </form>
+          <p class="small muted">Incentives must be approved by an admin.</p>
+          <div id="d-entries"></div>
+        </div>
+        <div class="card">
+          <h2>Deposits</h2>
+          <form id="dep-form" class="inline-form">
+            <select id="dep-channel"><option>Bank</option><option>GCash</option></select>
+            <input id="dep-amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
+            <input id="dep-ref" maxlength="60" placeholder="Reference #">
+            <input id="dep-name" maxlength="80" placeholder="Account name">
+            <input id="dep-last4" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="Acct last 4">
+            <button class="btn primary small">Add</button>
+          </form>
+          <div id="d-deposits"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD -->
+    <section id="view-dash" class="view hidden">
+      <div class="card filters">
+        <label>From<input type="date" id="r-from"></label>
+        <label>To<input type="date" id="r-to"></label>
+        <div class="chips">
+          <button class="chip" data-range="today">Today</button>
+          <button class="chip" data-range="yesterday">Yesterday</button>
+          <button class="chip" data-range="week">This week</button>
+          <button class="chip" data-range="month">This month</button>
+          <button class="chip" data-range="lastmonth">Last month</button>
+        </div>
+        <button id="r-refresh" class="btn ghost">Refresh</button>
+        <button id="r-csv" class="btn ghost">Export CSV</button>
+      </div>
+
+      <div id="r-kpis" class="stats"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>Daily sales dashboard</h2><span class="small muted">HC 0% amounts are net of the merchant discount (6 mo 8% · 9 mo 10% · 12/18 mo 12%)</span></div>
+        <div id="r-branches" class="table-wrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>Gross sales per day</h2>
+        <div id="r-chart" class="chart"></div>
+      </div>
+
+      <div class="grid g2 cards">
+        <div class="card"><h2>By salesperson</h2><div id="r-people" class="table-wrap"></div></div>
+        <div class="card"><h2>Top items</h2><div id="r-items" class="table-wrap"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>All sales in range</h2>
+          <div class="inline-form">
+            <select id="r-f-branch"><option value="">All branches</option></select>
+            <select id="r-f-person"><option value="">All salespeople</option></select>
+          </div>
+        </div>
+        <div id="r-list" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- AUDIT -->
+    <section id="view-audit" class="view hidden">
+      <div class="card">
+        <div class="card-head"><h2>Recent activity</h2><button id="a-refresh" class="btn ghost small">Refresh</button></div>
+        <p class="small muted">Every sale created, edited or voided, and every deleted expense, incentive or deposit — with who did it.</p>
+        <div id="a-list" class="table-wrap"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- void dialog -->
+  <dialog id="void-dlg">
+    <form method="dialog" id="void-form" class="dlg">
+      <h2>Void this sale?</h2>
+      <p class="muted" id="void-what"></p>
+      <label>Reason<input id="void-reason" maxlength="200" required minlength="3"></label>
+      <div class="actions">
+        <button value="cancel" class="btn ghost" formnovalidate>Keep it</button>
+        <button value="ok" class="btn danger">Void sale</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
